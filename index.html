@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>飞机登机模拟可视化</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans SC',sans-serif;background:#0f0f1a;color:#e0e0e0;min-height:100vh}
+
+/* Header */
+.header{text-align:center;padding:18px 20px;background:linear-gradient(135deg,#141428,#1a1a3e);border-bottom:2px solid #e94560}
+.header h1{font-size:22px;color:#e94560;letter-spacing:2px}
+.header p{font-size:13px;color:#777;margin-top:4px}
+
+/* Controls */
+.controls{display:flex;align-items:center;justify-content:center;gap:10px;padding:14px 20px;background:#141428;flex-wrap:wrap;border-bottom:1px solid #1a1a3e}
+.controls label{font-size:13px;color:#888}
+.controls select,.controls button{padding:7px 14px;border:1px solid #2a2a4e;border-radius:6px;background:#1a1a2e;color:#ddd;font-size:13px;cursor:pointer;transition:all .2s}
+.controls select:hover,.controls button:hover{border-color:#e94560}
+.controls button.primary{background:#e94560;border-color:#e94560;color:#fff;font-weight:600}
+.controls button.primary:hover{background:#d03050}
+.controls button.accent{background:#0f3460;border-color:#1a5276;color:#7ec8e3}
+.controls button.accent:hover{background:#1a5276}
+.ctrl-group{display:flex;align-items:center;gap:6px}
+
+/* Main layout */
+.main{display:flex;justify-content:center;gap:24px;padding:20px;max-width:1300px;margin:0 auto;align-items:flex-start}
+
+/* Plane */
+.plane-wrapper{display:flex;flex-direction:column;align-items:center}
+.plane-outer{position:relative;background:linear-gradient(180deg,#1e1e3a 0%,#161630 100%);border-radius:80px 80px 10px 10px;padding:0;border:2px solid #2a2a50;overflow:hidden}
+.plane-nose{height:50px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#2a2a50,#1e1e3a);border-bottom:1px solid #2a2a50;font-size:12px;color:#555;letter-spacing:4px}
+.plane-body{padding:4px 10px 10px}
+.plane-tail{height:24px;background:linear-gradient(180deg,#161630,#12122a);border-top:1px solid #2a2a50;display:flex;align-items:center;justify-content:center;font-size:11px;color:#444}
+
+/* Row */
+.seat-row{display:flex;align-items:center;height:30px;gap:0}
+.seat-row .row-num{width:22px;font-size:10px;color:#444;text-align:right;padding-right:4px;flex-shrink:0}
+.seat-row .row-num-r{width:22px;font-size:10px;color:#444;text-align:left;padding-left:4px;flex-shrink:0}
+
+/* Seat */
+.seat{width:30px;height:26px;border-radius:5px 5px 2px 2px;background:#222240;border:1px solid #2e2e50;display:flex;align-items:center;justify-content:center;font-size:8px;color:#3a3a5a;margin:0 1px;transition:background .3s,border-color .3s;position:relative}
+.seat.window{border-radius:5px 5px 2px 2px}
+.seat.occupied{background:#0d2d50;border-color:#1a5276}
+.seat.occupied .seat-person{display:block}
+.seat.interfered{background:#5a2a00;border-color:#b35900;animation:interferePulse .5s ease}
+.seat-label{position:relative;z-index:1}
+.seat-person{display:none;position:absolute;width:18px;height:18px;border-radius:50%;background:#3498db;z-index:2}
+
+/* Aisle */
+.aisle-cell{width:28px;height:26px;display:flex;align-items:center;justify-content:center;position:relative;margin:0 2px}
+.aisle-cell .aisle-dot{width:20px;height:20px;border-radius:50%;display:none;transition:background .2s}
+.aisle-cell.has-passenger .aisle-dot{display:block}
+.aisle-cell.walking .aisle-dot{background:#2ecc71}
+.aisle-cell.stowing .aisle-dot{background:#e74c3c;animation:stowPulse .6s infinite}
+.aisle-cell.settling .aisle-dot{background:#e67e22;animation:settlePulse .4s infinite}
+.aisle-cell.blocked .aisle-dot{background:#f1c40f}
+
+/* Queue */
+.queue-section{margin-top:10px;text-align:center}
+.queue-label{font-size:11px;color:#555;margin-bottom:4px}
+.queue-area{display:flex;flex-wrap:wrap;gap:3px;padding:6px;background:#12121f;border-radius:8px;min-height:20px;max-width:260px;justify-content:center}
+.queue-dot{width:10px;height:10px;border-radius:50%;background:#333350;transition:background .3s}
+.queue-dot.ready{background:#2ecc71}
+
+/* Stats */
+.side-panel{display:flex;flex-direction:column;gap:16px;min-width:340px;max-width:400px}
+.panel-card{background:#161630;border-radius:10px;padding:16px;border:1px solid #222250}
+.panel-card h3{font-size:14px;color:#e94560;margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid #1e1e3e}
+.stat-row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #1a1a30}
+.stat-row:last-child{border-bottom:none}
+.stat-label{color:#777;font-size:13px}
+.stat-value{font-weight:700;color:#7ec8e3;font-size:16px}
+.stat-value.highlight{color:#e94560;font-size:20px}
+
+/* Strategy desc */
+.strategy-desc{font-size:12px;color:#888;line-height:1.6;padding:8px;background:#12121f;border-radius:6px}
+
+/* Legend */
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:8px 0}
+.legend-item{display:flex;align-items:center;gap:5px;font-size:11px;color:#777}
+.legend-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+
+/* Comparison chart */
+.chart-bar-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.chart-bar-label{width:110px;font-size:11px;text-align:right;color:#888;flex-shrink:0}
+.chart-bar-track{flex:1;height:26px;background:#12121f;border-radius:4px;overflow:hidden;position:relative}
+.chart-bar-fill{height:100%;border-radius:4px;transition:width .6s ease;display:flex;align-items:center;padding-left:8px;font-size:11px;color:#fff;font-weight:600;white-space:nowrap;min-width:fit-content}
+.chart-bar-value{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:11px;color:#888}
+
+/* Boarding group indicator */
+.group-indicator{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.group-chip{padding:3px 8px;border-radius:10px;font-size:10px;background:#1a1a30;color:#555;border:1px solid #252550}
+.group-chip.active{background:#e94560;color:#fff;border-color:#e94560}
+.group-chip.done{background:#0f3460;color:#7ec8e3;border-color:#1a5276}
+
+/* Animations */
+@keyframes stowPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+@keyframes settlePulse{0%,100%{transform:scale(1)}50%{transform:scale(0.9)}}
+@keyframes interferePulse{0%{background:#5a2a00}50%{background:#804000}100%{background:#5a2a00}}
+
+/* Progress bar */
+.progress-bar{width:100%;height:6px;background:#1a1a30;border-radius:3px;overflow:hidden;margin-top:8px}
+.progress-fill{height:100%;background:linear-gradient(90deg,#e94560,#7ec8e3);border-radius:3px;transition:width .2s}
+
+/* Responsive */
+@media(max-width:900px){
+  .main{flex-direction:column;align-items:center}
+  .side-panel{min-width:auto;max-width:100%;width:100%}
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>飞机登机模拟可视化</h1>
+  <p>对比不同登机策略的效率 — 考虑步行速度、行李存放、座位干扰</p>
+</div>
+
+<div class="controls">
+  <div class="ctrl-group">
+    <label>策略:</label>
+    <select id="strategySelect">
+      <option value="random">随机登机</option>
+      <option value="backToFront">从后到前 (分组)</option>
+      <option value="frontToBack">从前到后 (分组)</option>
+      <option value="wilma" selected>WilMA (窗-中-过道)</option>
+      <option value="steffen">Steffen 最优法</option>
+      <option value="backToFrontRow">逐行从后到前</option>
+    </select>
+  </div>
+  <div class="ctrl-group">
+    <label>速度:</label>
+    <select id="speedSelect">
+      <option value="200">慢速</option>
+      <option value="80" selected>正常</option>
+      <option value="30">快速</option>
+      <option value="8">极速</option>
+    </select>
+  </div>
+  <div class="ctrl-group">
+    <label>行李时间:</label>
+    <select id="stowSelect">
+      <option value="4">短 (4步)</option>
+      <option value="7" selected>中 (7步)</option>
+      <option value="12">长 (12步)</option>
+    </select>
+  </div>
+  <button class="primary" id="btnStart">&#9654; 开始</button>
+  <button id="btnStep">单步</button>
+  <button id="btnReset">&#8634; 重置</button>
+  <button class="accent" id="btnCompare">&#9776; 全部对比</button>
+</div>
+
+<div class="main">
+  <!-- Plane visualization -->
+  <div class="plane-wrapper">
+    <div class="plane-outer">
+      <div class="plane-nose">&#9992; 机头 FRONT</div>
+      <div class="plane-body" id="planeBody"></div>
+      <div class="plane-tail">&#9660; 机尾 BACK</div>
+    </div>
+    <div class="queue-section">
+      <div class="queue-label">等候队列 (<span id="queueCount">0</span> 人)</div>
+      <div class="queue-area" id="queueArea"></div>
+    </div>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-dot" style="background:#2ecc71"></div>步行中</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#f1c40f"></div>等待中</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#e74c3c"></div>放行李</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#e67e22"></div>入座中</div>
+      <div class="legend-item"><div class="legend-dot" style="background:#3498db"></div>已就座</div>
+    </div>
+  </div>
+
+  <!-- Stats & info -->
+  <div class="side-panel">
+    <div class="panel-card">
+      <h3>实时统计</h3>
+      <div class="stat-row"><span class="stat-label">当前策略</span><span class="stat-value" id="statStrategy">WilMA</span></div>
+      <div class="stat-row"><span class="stat-label">时间步</span><span class="stat-value highlight" id="statTime">0</span></div>
+      <div class="stat-row"><span class="stat-label">已就座</span><span class="stat-value" id="statSeated">0 / 180</span></div>
+      <div class="stat-row"><span class="stat-label">过道中</span><span class="stat-value" id="statAisle">0</span></div>
+      <div class="stat-row"><span class="stat-label">等候中</span><span class="stat-value" id="statQueue">180</span></div>
+      <div class="stat-row"><span class="stat-label">座位干扰次数</span><span class="stat-value" id="statInterference">0</span></div>
+      <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    </div>
+
+    <div class="panel-card">
+      <h3>策略说明</h3>
+      <div class="strategy-desc" id="strategyDesc">WilMA 策略先让所有靠窗旅客登机，然后中间座位，最后过道座位。这样可以最大限度减少座位干扰。</div>
+      <div class="group-indicator" id="groupIndicator"></div>
+    </div>
+
+    <div class="panel-card">
+      <h3>策略效率对比</h3>
+      <div id="chartArea">
+        <div style="text-align:center;color:#555;padding:20px;font-size:13px">点击「全部对比」运行所有策略</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Configuration
+// ============================================================
+const NUM_ROWS = 30;
+const COLS = ['A','B','C','D','E','F'];
+const COL_TYPE = ['window','middle','aisle','aisle','middle','window']; // seat type per column index
+const TOTAL_PAX = NUM_ROWS * 6; // 180
+
+const STRATEGY_NAMES = {
+  random: '随机登机',
+  backToFront: '从后到前',
+  frontToBack: '从前到后',
+  wilma: 'WilMA',
+  steffen: 'Steffen',
+  backToFrontRow: '逐行从后到前'
+};
+
+const STRATEGY_COLORS = {
+  random: '#9b59b6',
+  backToFront: '#3498db',
+  frontToBack: '#e67e22',
+  wilma: '#2ecc71',
+  steffen: '#1abc9c',
+  backToFrontRow: '#e74c3c'
+};
+
+const STRATEGY_DESC = {
+  random: '所有旅客以随机顺序登机，没有任何分组或优先级。这是效率最低的方法之一，因为旅客经常在过道中互相阻塞，且座位干扰频繁。',
+  backToFront: '将飞机分成5个区域（每区6排），从最后面的区域开始依次登机。航空公司常用此方法，但研究表明其效率并不理想，因为同一区域的旅客会在过道中相互阻塞。',
+  frontToBack: '与从后到前相反，从前排开始登机。这通常是效率最差的策略之一，因为后面的旅客必须经过已经在存放行李的前排旅客。',
+  wilma: 'Window-Middle-Aisle 策略：先让所有靠窗 (A/F) 旅客登机，然后中间 (B/E)，最后过道 (C/D)。显著减少座位干扰，因为内侧旅客先就座。',
+  steffen: '最优化登机方法：按窗-中-过道顺序，从后到前，且隔行登机。使得相邻旅客同时存放行李互不阻塞，大幅减少过道拥堵和座位干扰。',
+  backToFrontRow: '严格按照行号从最后一排到第一排依次登机。虽然概念简单，但每次只允许一排旅客登机，导致过道利用率低。'
+};
+
+// ============================================================
+// Boarding Strategy Generators
+// ============================================================
+function generateOrder(strategy) {
+  // Returns array of {row, col} in boarding order
+  let passengers = [];
+  for (let r = 0; r < NUM_ROWS; r++) {
+    for (let c = 0; c < 6; c++) {
+      passengers.push({ row: r, col: c, group: 0 });
+    }
+  }
+
+  switch (strategy) {
+    case 'random':
+      shuffle(passengers);
+      passengers.forEach((p, i) => p.group = Math.floor(i / 36)); // 5 visual groups
+      break;
+
+    case 'backToFront': {
+      const groupSize = 6; // 6 rows per group, 5 groups
+      passengers.forEach(p => p.group = 4 - Math.floor(p.row / groupSize));
+      passengers.sort((a, b) => a.group - b.group);
+      // Shuffle within each group
+      for (let g = 0; g < 5; g++) {
+        let start = passengers.findIndex(p => p.group === g);
+        let end = passengers.length;
+        for (let i = start; i < end; i++) {
+          if (passengers[i].group !== g) { end = i; break; }
+        }
+        shuffleRange(passengers, start, end);
+      }
+      break;
+    }
+
+    case 'frontToBack': {
+      const groupSize = 6;
+      passengers.forEach(p => p.group = Math.floor(p.row / groupSize));
+      passengers.sort((a, b) => a.group - b.group);
+      for (let g = 0; g < 5; g++) {
+        let start = passengers.findIndex(p => p.group === g);
+        let end = passengers.length;
+        for (let i = start; i < end; i++) {
+          if (passengers[i].group !== g) { end = i; break; }
+        }
+        shuffleRange(passengers, start, end);
+      }
+      break;
+    }
+
+    case 'wilma': {
+      // Group 0: window (col 0, 5), Group 1: middle (col 1, 4), Group 2: aisle (col 2, 3)
+      passengers.forEach(p => {
+        if (p.col === 0 || p.col === 5) p.group = 0;
+        else if (p.col === 1 || p.col === 4) p.group = 1;
+        else p.group = 2;
+      });
+      passengers.sort((a, b) => a.group - b.group);
+      for (let g = 0; g < 3; g++) {
+        let start = passengers.findIndex(p => p.group === g);
+        let end = passengers.length;
+        for (let i = start; i < end; i++) {
+          if (passengers[i].group !== g) { end = i; break; }
+        }
+        shuffleRange(passengers, start, end);
+      }
+      break;
+    }
+
+    case 'steffen': {
+      // Optimal: window back-to-front even rows, window back-to-front odd rows,
+      // middle even, middle odd, aisle even, aisle odd
+      let order = [];
+      let groupIdx = 0;
+      const seatOrder = [[0, 5], [1, 4], [2, 3]]; // window, middle, aisle columns
+      for (let si = 0; si < seatOrder.length; si++) {
+        let cols = seatOrder[si];
+        // Even rows back to front
+        for (let r = NUM_ROWS - 1; r >= 0; r -= 2) {
+          for (let c of cols) {
+            order.push({ row: r, col: c, group: groupIdx });
+          }
+        }
+        groupIdx++;
+        // Odd rows back to front
+        for (let r = NUM_ROWS - 2; r >= 0; r -= 2) {
+          for (let c of cols) {
+            order.push({ row: r, col: c, group: groupIdx });
+          }
+        }
+        groupIdx++;
+      }
+      return order;
+    }
+
+    case 'backToFrontRow': {
+      let order = [];
+      for (let r = NUM_ROWS - 1; r >= 0; r--) {
+        let rowPax = [];
+        for (let c = 0; c < 6; c++) {
+          rowPax.push({ row: r, col: c, group: NUM_ROWS - 1 - r });
+        }
+        shuffle(rowPax);
+        order.push(...rowPax);
+      }
+      return order;
+    }
+  }
+
+  return passengers;
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+
+function shuffleRange(arr, start, end) {
+  for (let i = end - 1; i > start; i--) {
+    const j = start + Math.floor(Math.random() * (i - start + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+}
+
+// ============================================================
+// Simulation Engine
+// ============================================================
+class Simulation {
+  constructor() {
+    this.reset('wilma');
+  }
+
+  reset(strategy) {
+    this.strategy = strategy;
+    this.time = 0;
+    this.done = false;
+    this.stowBase = parseInt(document.getElementById('stowSelect')?.value || '7');
+    this.interferenceCount = 0;
+
+    // Generate boarding order
+    let order = generateOrder(strategy);
+
+    // Create passenger objects
+    this.passengers = order.map((p, i) => ({
+      id: i,
+      row: p.row,
+      col: p.col,
+      group: p.group,
+      state: 'waiting',   // waiting, walking, stowing, settling, seated
+      aislePos: -1,
+      timer: 0,
+      boardOrder: i
+    }));
+
+    // Aisle: array of passenger references (or null)
+    this.aisle = new Array(NUM_ROWS).fill(null);
+
+    // Seat grid: [row][col] = passenger or null
+    this.seatGrid = [];
+    for (let r = 0; r < NUM_ROWS; r++) {
+      this.seatGrid.push(new Array(6).fill(null));
+    }
+
+    // Queue of passengers waiting to board
+    this.queue = [...this.passengers];
+    this.seatedCount = 0;
+  }
+
+  step() {
+    if (this.done) return true;
+    this.time++;
+
+    // Process aisle passengers from back to front (allows cascading movement)
+    for (let pos = NUM_ROWS - 1; pos >= 0; pos--) {
+      let p = this.aisle[pos];
+      if (!p) continue;
+
+      switch (p.state) {
+        case 'walking':
+          if (pos === p.row) {
+            // Arrived at target row - start stowing luggage
+            p.state = 'stowing';
+            p.timer = this.stowBase + Math.floor(Math.random() * 4);
+          } else {
+            // Try to advance
+            let next = pos + 1;
+            if (next < NUM_ROWS && !this.aisle[next]) {
+              this.aisle[next] = p;
+              this.aisle[pos] = null;
+              p.aislePos = next;
+              // Check if reached target after moving
+              if (next === p.row) {
+                p.state = 'stowing';
+                p.timer = this.stowBase + Math.floor(Math.random() * 4);
+              }
+            }
+            // else: blocked
+          }
+          break;
+
+        case 'stowing':
+          p.timer--;
+          if (p.timer <= 0) {
+            let interferenceTime = this.getInterferenceTime(p);
+            if (interferenceTime > 0) {
+              p.state = 'settling';
+              p.timer = interferenceTime;
+            } else {
+              this.seatPassenger(p, pos);
+            }
+          }
+          break;
+
+        case 'settling':
+          p.timer--;
+          if (p.timer <= 0) {
+            this.seatPassenger(p, pos);
+          }
+          break;
+      }
+    }
+
+    // Try to admit next passenger from queue
+    if (this.queue.length > 0 && !this.aisle[0]) {
+      // Find the next waiting passenger
+      let idx = this.queue.findIndex(p => p.state === 'waiting');
+      if (idx !== -1) {
+        let p = this.queue.splice(idx, 1)[0];
+        p.state = 'walking';
+        p.aislePos = 0;
+        this.aisle[0] = p;
+        if (p.row === 0) {
+          p.state = 'stowing';
+          p.timer = this.stowBase + Math.floor(Math.random() * 4);
+        }
+      }
+    }
+
+    // Check if all seated
+    if (this.seatedCount >= TOTAL_PAX) {
+      this.done = true;
+    }
+
+    return this.done;
+  }
+
+  seatPassenger(p, aislePos) {
+    this.aisle[aislePos] = null;
+    p.state = 'seated';
+    p.aislePos = -1;
+    this.seatGrid[p.row][p.col] = p;
+    this.seatedCount++;
+  }
+
+  getInterferenceTime(p) {
+    let time = 0;
+    let col = p.col;
+
+    if (col === 0) {
+      // Left window: check left middle (1) and left aisle (2)
+      if (this.seatGrid[p.row][1]) { time += 3; this.interferenceCount++; }
+      if (this.seatGrid[p.row][2]) { time += 3; this.interferenceCount++; }
+    } else if (col === 5) {
+      // Right window: check right middle (4) and right aisle (3)
+      if (this.seatGrid[p.row][4]) { time += 3; this.interferenceCount++; }
+      if (this.seatGrid[p.row][3]) { time += 3; this.interferenceCount++; }
+    } else if (col === 1) {
+      // Left middle: check left aisle (2)
+      if (this.seatGrid[p.row][2]) { time += 3; this.interferenceCount++; }
+    } else if (col === 4) {
+      // Right middle: check right aisle (3)
+      if (this.seatGrid[p.row][3]) { time += 3; this.interferenceCount++; }
+    }
+    // Aisle seats (2, 3): no interference
+
+    return time;
+  }
+
+  getStats() {
+    let inAisle = 0;
+    for (let pos = 0; pos < NUM_ROWS; pos++) {
+      if (this.aisle[pos]) inAisle++;
+    }
+    let inQueue = this.passengers.filter(p => p.state === 'waiting').length;
+    return {
+      time: this.time,
+      seated: this.seatedCount,
+      inAisle,
+      inQueue,
+      interference: this.interferenceCount,
+      done: this.done
+    };
+  }
+
+  // Run to completion without rendering (for comparison)
+  runToEnd() {
+    while (!this.done && this.time < 10000) {
+      this.step();
+    }
+    return this.time;
+  }
+}
+
+// ============================================================
+// UI / Visualization
+// ============================================================
+let sim = null;
+let animTimer = null;
+let isRunning = false;
+
+function createPlaneDOM() {
+  const body = document.getElementById('planeBody');
+  body.innerHTML = '';
+
+  // Column header
+  let headerRow = document.createElement('div');
+  headerRow.className = 'seat-row';
+  headerRow.innerHTML = `<div class="row-num"></div>`;
+  ['A','B','C','','D','E','F'].forEach((lbl, i) => {
+    if (i === 3) {
+      headerRow.innerHTML += `<div class="aisle-cell" style="font-size:9px;color:#444"></div>`;
+    } else {
+      headerRow.innerHTML += `<div class="seat" style="background:transparent;border-color:transparent;color:#555;font-size:10px;font-weight:600">${lbl}</div>`;
+    }
+  });
+  headerRow.innerHTML += `<div class="row-num-r"></div>`;
+  body.appendChild(headerRow);
+
+  // Seat rows
+  for (let r = 0; r < NUM_ROWS; r++) {
+    let row = document.createElement('div');
+    row.className = 'seat-row';
+    row.innerHTML = `<div class="row-num">${r + 1}</div>`;
+
+    for (let c = 0; c < 6; c++) {
+      if (c === 3) {
+        // Aisle before column D
+        row.innerHTML += `<div class="aisle-cell" id="aisle-${r}"><div class="aisle-dot"></div></div>`;
+      }
+      let seatType = COL_TYPE[c];
+      row.innerHTML += `<div class="seat ${seatType}" id="seat-${r}-${c}"><span class="seat-label">${COLS[c]}</span><div class="seat-person"></div></div>`;
+    }
+
+    row.innerHTML += `<div class="row-num-r">${r + 1}</div>`;
+    body.appendChild(row);
+  }
+}
+
+function render() {
+  if (!sim) return;
+
+  // Update seats (clear interfered first)
+  for (let r = 0; r < NUM_ROWS; r++) {
+    for (let c = 0; c < 6; c++) {
+      let el = document.getElementById(`seat-${r}-${c}`);
+      if (!el) continue;
+      let occupied = sim.seatGrid[r][c] !== null;
+      el.classList.toggle('occupied', occupied);
+      el.classList.remove('interfered');
+    }
+  }
+
+  // Update aisle
+  for (let pos = 0; pos < NUM_ROWS; pos++) {
+    let el = document.getElementById(`aisle-${pos}`);
+    if (!el) continue;
+    let p = sim.aisle[pos];
+    el.classList.remove('has-passenger', 'walking', 'stowing', 'settling', 'blocked');
+    if (p) {
+      el.classList.add('has-passenger');
+      if (p.state === 'stowing') {
+        el.classList.add('stowing');
+      } else if (p.state === 'settling') {
+        el.classList.add('settling');
+      } else if (p.state === 'walking') {
+        // Check if blocked (next position occupied)
+        let next = pos + 1;
+        let blocked = (pos !== p.row) && (next >= NUM_ROWS || sim.aisle[next] !== null);
+        el.classList.add(blocked ? 'blocked' : 'walking');
+      }
+    }
+  }
+
+  // Show interference effect on seats
+  sim.passengers.forEach(p => {
+    if (p.state === 'settling') {
+      // Highlight interfered seats
+      let interferredCols = getInterferedCols(p);
+      interferredCols.forEach(c => {
+        let el = document.getElementById(`seat-${p.row}-${c}`);
+        if (el) el.classList.add('interfered');
+      });
+    }
+  });
+
+  // Update queue display
+  let queueArea = document.getElementById('queueArea');
+  let stats = sim.getStats();
+  let queueHTML = '';
+  let waitingPax = sim.passengers.filter(p => p.state === 'waiting');
+
+  // Show queue dots (max 60 dots for performance, scale if more)
+  let dotsToShow = Math.min(waitingPax.length, 60);
+  for (let i = 0; i < dotsToShow; i++) {
+    let isReady = i < 5; // Next few ready to board
+    queueHTML += `<div class="queue-dot${isReady ? ' ready' : ''}"></div>`;
+  }
+  if (waitingPax.length > 60) {
+    queueHTML += `<span style="font-size:10px;color:#555;margin-left:4px">+${waitingPax.length - 60}</span>`;
+  }
+  queueArea.innerHTML = queueHTML;
+  document.getElementById('queueCount').textContent = waitingPax.length;
+
+  // Update stats
+  document.getElementById('statTime').textContent = stats.time;
+  document.getElementById('statSeated').textContent = `${stats.seated} / ${TOTAL_PAX}`;
+  document.getElementById('statAisle').textContent = stats.inAisle;
+  document.getElementById('statQueue').textContent = stats.inQueue;
+  document.getElementById('statInterference').textContent = stats.interference;
+  document.getElementById('progressFill').style.width = `${(stats.seated / TOTAL_PAX * 100).toFixed(1)}%`;
+
+  // Update group indicator
+  updateGroupIndicator();
+}
+
+function getInterferedCols(p) {
+  let cols = [];
+  if (p.col === 0) { if (sim.seatGrid[p.row][1]) cols.push(1); if (sim.seatGrid[p.row][2]) cols.push(2); }
+  else if (p.col === 5) { if (sim.seatGrid[p.row][4]) cols.push(4); if (sim.seatGrid[p.row][3]) cols.push(3); }
+  else if (p.col === 1) { if (sim.seatGrid[p.row][2]) cols.push(2); }
+  else if (p.col === 4) { if (sim.seatGrid[p.row][3]) cols.push(3); }
+  return cols;
+}
+
+function updateGroupIndicator() {
+  let container = document.getElementById('groupIndicator');
+  if (!sim) { container.innerHTML = ''; return; }
+
+  let strategy = sim.strategy;
+  let groups = [];
+  let maxGroup = 0;
+  sim.passengers.forEach(p => { if (p.group > maxGroup) maxGroup = p.group; });
+
+  // Determine group labels
+  if (strategy === 'wilma') {
+    groups = ['靠窗 (A/F)', '中间 (B/E)', '过道 (C/D)'];
+  } else if (strategy === 'steffen') {
+    groups = ['窗-偶数行', '窗-奇数行', '中-偶数行', '中-奇数行', '道-偶数行', '道-奇数行'];
+  } else if (strategy === 'backToFront') {
+    groups = ['25-30排', '19-24排', '13-18排', '7-12排', '1-6排'];
+  } else if (strategy === 'frontToBack') {
+    groups = ['1-6排', '7-12排', '13-18排', '19-24排', '25-30排'];
+  } else {
+    container.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+  groups.forEach((label, g) => {
+    let groupPax = sim.passengers.filter(p => p.group === g);
+    let allSeated = groupPax.every(p => p.state === 'seated');
+    let anyActive = groupPax.some(p => p.state !== 'waiting' && p.state !== 'seated');
+    let anyWaiting = groupPax.some(p => p.state === 'waiting');
+    let cls = 'group-chip';
+    if (allSeated) cls += ' done';
+    else if (anyActive || (!anyWaiting && !allSeated)) cls += ' active';
+    html += `<div class="${cls}">${label}</div>`;
+  });
+  container.innerHTML = html;
+}
+
+// ============================================================
+// Controls
+// ============================================================
+function initSim() {
+  let strategy = document.getElementById('strategySelect').value;
+  sim = new Simulation();
+  sim.reset(strategy);
+  document.getElementById('statStrategy').textContent = STRATEGY_NAMES[strategy];
+  document.getElementById('strategyDesc').textContent = STRATEGY_DESC[strategy];
+  render();
+}
+
+function startAnim() {
+  if (isRunning) return;
+  if (sim && sim.done) initSim();
+  isRunning = true;
+  document.getElementById('btnStart').textContent = '⏸ 暂停';
+  tick();
+}
+
+function stopAnim() {
+  isRunning = false;
+  if (animTimer) { clearTimeout(animTimer); animTimer = null; }
+  document.getElementById('btnStart').textContent = '▶ 开始';
+}
+
+function tick() {
+  if (!isRunning || !sim) return;
+  let done = sim.step();
+  render();
+  if (done) {
+    stopAnim();
+    showCompletion();
+    return;
+  }
+  let speed = parseInt(document.getElementById('speedSelect').value);
+  animTimer = setTimeout(tick, speed);
+}
+
+function showCompletion() {
+  let stats = sim.getStats();
+  document.getElementById('statTime').innerHTML = `${stats.time} <span style="font-size:12px;color:#2ecc71">&#10003; 完成</span>`;
+}
+
+function stepOnce() {
+  if (!sim) initSim();
+  if (sim.done) return;
+  stopAnim();
+  sim.step();
+  render();
+}
+
+function resetSim() {
+  stopAnim();
+  initSim();
+}
+
+document.getElementById('btnStart').addEventListener('click', () => {
+  if (isRunning) stopAnim();
+  else {
+    if (!sim) initSim();
+    startAnim();
+  }
+});
+document.getElementById('btnStep').addEventListener('click', stepOnce);
+document.getElementById('btnReset').addEventListener('click', resetSim);
+document.getElementById('strategySelect').addEventListener('change', resetSim);
+document.getElementById('stowSelect').addEventListener('change', resetSim);
+
+// ============================================================
+// Comparison Mode
+// ============================================================
+document.getElementById('btnCompare').addEventListener('click', runComparison);
+
+function runComparison() {
+  stopAnim();
+  let results = {};
+  let strategies = Object.keys(STRATEGY_NAMES);
+  let runs = 5; // Average over multiple runs for stability
+
+  strategies.forEach(s => {
+    let total = 0;
+    let totalInterference = 0;
+    for (let i = 0; i < runs; i++) {
+      let tempSim = new Simulation();
+      tempSim.reset(s);
+      tempSim.runToEnd();
+      total += tempSim.time;
+      totalInterference += tempSim.interferenceCount;
+    }
+    results[s] = {
+      time: Math.round(total / runs),
+      interference: Math.round(totalInterference / runs)
+    };
+  });
+
+  renderChart(results);
+}
+
+function renderChart(results) {
+  let chartArea = document.getElementById('chartArea');
+  let strategies = Object.keys(results);
+  let maxTime = Math.max(...strategies.map(s => results[s].time));
+
+  let html = '<div style="margin-bottom:12px;font-size:11px;color:#555">每种策略运行5次取平均值</div>';
+
+  // Sort by time (best first)
+  strategies.sort((a, b) => results[a].time - results[b].time);
+
+  strategies.forEach((s, i) => {
+    let r = results[s];
+    let pct = (r.time / maxTime * 100).toFixed(1);
+    let color = STRATEGY_COLORS[s];
+    let best = i === 0 ? ' ★ 最优' : '';
+    let barLabel = `${r.time} 步 | 干扰 ${r.interference} 次${best}`;
+    html += `
+      <div class="chart-bar-row">
+        <div class="chart-bar-label">${STRATEGY_NAMES[s]}</div>
+        <div class="chart-bar-track">
+          <div class="chart-bar-fill" style="width:${pct}%;background:${color}">${barLabel}</div>
+        </div>
+      </div>`;
+  });
+
+  // Add insight text
+  let bestStrategy = strategies[0];
+  let worstStrategy = strategies[strategies.length - 1];
+  let improvement = ((1 - results[bestStrategy].time / results[worstStrategy].time) * 100).toFixed(0);
+  html += `<div style="margin-top:12px;font-size:12px;color:#888;line-height:1.5">
+    <strong style="color:#1abc9c">${STRATEGY_NAMES[bestStrategy]}</strong> 最快，比最慢的
+    <strong style="color:#e74c3c">${STRATEGY_NAMES[worstStrategy]}</strong> 快约
+    <strong style="color:#e94560">${improvement}%</strong>。
+    座位干扰是影响效率的关键因素。
+  </div>`;
+
+  chartArea.innerHTML = html;
+
+  // Animate bars
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.chart-bar-fill').forEach(el => {
+      el.style.transition = 'none';
+      let targetWidth = el.style.width;
+      el.style.width = '0%';
+      requestAnimationFrame(() => {
+        el.style.transition = 'width 0.8s ease';
+        el.style.width = targetWidth;
+      });
+    });
+  });
+}
+
+// ============================================================
+// Initialize
+// ============================================================
+createPlaneDOM();
+initSim();
+</script>
+</body>
+</html>
